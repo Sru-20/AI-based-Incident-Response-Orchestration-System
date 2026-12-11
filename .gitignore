@@ -1,0 +1,80 @@
+# AI-Powered Incident Response Orchestration — .gitignore
+
+# ── Python ────────────────────────────────────────────────────────────────
+__pycache__/
+*.py[cod]
+*.pyo
+*.pyd
+.Python
+*.egg
+*.egg-info/
+dist/
+build/
+*.spec
+
+# ── Virtual environment ───────────────────────────────────────────────────
+venv/
+.venv/
+env/
+.env.bak
+**/venv/
+**/venv_*/
+**/__pycache__/
+**/.pytest_cache/
+**/node_modules/
+**/dist/
+**/logs/
+
+# ── Environment / secrets — NEVER commit these ───────────────────────────
+# Anchor to specific paths so .env.example is NOT affected
+backend/.env
+.env
+# Explicitly un-ignore .env.example everywhere — it is a safe template
+!.env.example
+!**/.env.example
+
+# ── IDE / editor ─────────────────────────────────────────────────────────
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ── OS ───────────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ── Database / backups ───────────────────────────────────────────────────
+*.sql.bak
+incident_db_backup.sql
+backend/test_session.db
+
+# ── Logs (generated at runtime) ──────────────────────────────────────────
+backend/logs/*.log
+target-app/logs/*.log
+
+# ── Docker volumes (local data) ──────────────────────────────────────────
+postgres_data/
+
+# Local test output and personal files
+full_suite.txt
+pip_install.txt
+pip_out.txt
+patch_result.txt
+patch_test_result.txt
+rca_test2.txt
+rca_test_out.txt
+rebuild_output.txt
+backend/audit_226.txt
+backend/final_test_result.txt
+backend/fresh2.txt
+backend/fresh_incidents.txt
+backend/test_final_output.txt
+backend/test_output*.txt
+backend/test_phase45_run.txt
+backend/test_results.txt
+Student LogBook.docx
+
+# Local modernization runtime helpers
+.github/modernize/.runtime/

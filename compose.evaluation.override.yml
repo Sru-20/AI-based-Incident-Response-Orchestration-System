@@ -1,0 +1,13 @@
+services:
+  control-api:
+    environment:
+      AI_CLASSIFIER_ENABLED: "false"
+      EXECUTOR_RESTART_COOLDOWN_SECONDS: "0"
+
+volumes:
+  postgres_control_data:
+    name: incident-response-evaluation-ten-control
+  postgres_target_data:
+    name: incident-response-evaluation-ten-target
+  target_app_logs:
+    name: incident-response-evaluation-ten-logs

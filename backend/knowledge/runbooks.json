@@ -1,0 +1,319 @@
+{
+  "runbooks": [
+    {
+      "id": "postgres_target_unavailable",
+      "title": "PostgreSQL target database unavailable",
+      "incident_types": ["SERVICE_OUTAGE", "CONNECTIVITY_ISSUE"],
+      "services": ["postgres-target"],
+      "fingerprints": [
+        "probe:postgres-target:database_unavailable",
+        "probe:target-app:ready_failed",
+        "probe:target-app:tickets_failed"
+      ],
+      "correlation_ids": ["outage:postgres-target"],
+      "keywords": [
+        "database_unavailable",
+        "connection refused",
+        "operationalerror",
+        "postgres-target",
+        "ready_failed",
+        "database unavailable",
+        "postgresql"
+      ],
+      "symptoms": [
+        "Direct SQL probe to postgres-target fails",
+        "Target application /ready returns 503 because database dependency is unreachable",
+        "Target application /tickets fails when the database is down",
+        "/health may remain healthy because the application process itself is still running"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:postgres-target:database_unavailable",
+        "correlation_id: outage:postgres-target",
+        "database_connectivity=failed (strong evidence)",
+        "ready_failed with health=healthy (dependency failure pattern)"
+      ],
+      "possible_causes": [
+        "postgres-target process or container is stopped",
+        "Network path to the target database is blocked",
+        "Target database credentials or listen address misconfiguration"
+      ],
+      "evidence_requirements": [
+        "database_connectivity=failed from postgres-target probe (STRONG)",
+        "OR fingerprint=probe:postgres-target:database_unavailable",
+        "OR correlation_id=outage:postgres-target with health=healthy"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:postgres-target:database_unavailable",
+        "postgres_target.ok == false",
+        "ready status_code 503",
+        "error text containing connection refused or OperationalError"
+      ],
+      "diagnostic_guidance": "Verify postgres-target connectivity directly. If /health is healthy but /ready fails, the application process is alive but the database dependency is unreachable. Do not confuse this with application process failure.",
+      "recovery_guidance": "Recovery actions belong to Phase 6 and require human approval. RCA phase is analysis only.",
+      "verification_guidance": "After recovery, confirm direct postgres-target probe passes and /ready returns 200.",
+      "guidance": "Confirm postgres-target is running and accepting connections. Do not restart it from the control plane in this phase — RCA only.",
+      "deterministic_root_cause": "Target PostgreSQL service/container is unavailable.",
+      "deterministic_confidence": 0.88,
+      "deterministic_reason": "Direct PostgreSQL connectivity probe failed, or the correlation_id indicates a postgres-target outage with the application process remaining healthy. This is a dependency failure, not an application process failure."
+    },
+    {
+      "id": "target_app_unavailable",
+      "title": "Target API / application unavailable",
+      "incident_types": ["SERVICE_OUTAGE"],
+      "services": ["target-app"],
+      "fingerprints": [
+        "probe:target-app:health_failed",
+        "probe:target-app:ready_failed",
+        "probe:target-app:tickets_failed"
+      ],
+      "correlation_ids": ["outage:target-app"],
+      "keywords": [
+        "health_failed",
+        "/health",
+        "target-app",
+        "application unavailable",
+        "liveness",
+        "process down",
+        "api failure"
+      ],
+      "symptoms": [
+        "GET /health on target-app fails or returns a non-success status — primary liveness discriminator",
+        "GET /ready fails because the application process itself is not responding",
+        "GET /tickets fails due to the application process being unavailable"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:health_failed",
+        "correlation_id: outage:target-app",
+        "health_ok=false (STRONG — primary liveness signal)",
+        "health failed independent of postgres-target status"
+      ],
+      "possible_causes": [
+        "target-app process is down or was stopped",
+        "Application container crashed or was not restarted",
+        "Listener/bind failure on port 8080"
+      ],
+      "evidence_requirements": [
+        "health_ok=false from /health probe (STRONG — primary liveness discriminator)",
+        "OR fingerprint=probe:target-app:health_failed",
+        "OR correlation_id=outage:target-app"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:target-app:health_failed",
+        "target_health.ok == false",
+        "correlation_id outage:target-app"
+      ],
+      "diagnostic_guidance": "The /health endpoint is the primary application liveness probe. It fails ONLY when the application process itself is down, not when PostgreSQL is merely unavailable. If /health is healthy but /ready fails, investigate database dependency instead.",
+      "recovery_guidance": "Recovery actions belong to Phase 6 and require human approval. RCA phase is analysis only.",
+      "verification_guidance": "After recovery, confirm /health returns 200 and /ready returns 200.",
+      "guidance": "Inspect target-app liveness independently. /health is process liveness and fails only when the application process itself is down, not just when PostgreSQL is unavailable.",
+      "deterministic_root_cause": "Target API application is unavailable; the application process is not healthy or has stopped.",
+      "deterministic_confidence": 0.87,
+      "deterministic_reason": "The /health probe failed, indicating the target-app process is not responding. This is the primary liveness discriminator and is independent of postgres-target status."
+    },
+    {
+      "id": "application_http_error",
+      "title": "Application HTTP 500 / application error",
+      "incident_types": ["APPLICATION_ERROR", "SERVICE_OUTAGE"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:tickets_failed"],
+      "correlation_ids": [],
+      "keywords": ["tickets_failed", "http 500", "application_error", "status_code\": 500"],
+      "symptoms": [
+        "GET /tickets returns 500 or an application error"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:tickets_failed",
+        "HTTP 500 from /tickets endpoint"
+      ],
+      "possible_causes": [
+        "Unhandled exception in the tickets handler",
+        "Application-level data access error not classified as a full database outage"
+      ],
+      "evidence_requirements": [
+        "HTTP 500 from /tickets (MEDIUM)",
+        "fingerprint=probe:target-app:tickets_failed"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:target-app:tickets_failed",
+        "HTTP status 500"
+      ],
+      "diagnostic_guidance": "Review target-app logs around the tickets endpoint. If postgres-target is also failing, prefer the database-unavailable runbook.",
+      "recovery_guidance": "Recovery actions belong to Phase 6. RCA phase is analysis only.",
+      "verification_guidance": "Confirm /tickets returns 200 after fix.",
+      "guidance": "Review target-app logs around the tickets endpoint. If postgres-target is also failing, prefer the database-unavailable runbook.",
+      "deterministic_root_cause": "Target application tickets endpoint returned an application error.",
+      "deterministic_confidence": 0.78,
+      "deterministic_reason": "The /tickets probe failed with an application-level HTTP error rather than a healthy response."
+    },
+    {
+      "id": "high_cpu",
+      "title": "High CPU usage on target application",
+      "incident_types": ["PERFORMANCE_DEGRADATION"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:high_cpu"],
+      "correlation_ids": ["performance:target-app:cpu"],
+      "keywords": [
+        "high_cpu",
+        "cpu_percent",
+        "cpu_overload",
+        "performance_degradation",
+        "cpu utilization",
+        "threshold"
+      ],
+      "symptoms": [
+        "Reported CPU percent at or above the configured CPU_PERCENT_THRESHOLD",
+        "cpu_overload flag set to true in /metrics response",
+        "Sustained CPU utilization affecting application responsiveness"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:high_cpu",
+        "correlation_id: performance:target-app:cpu",
+        "cpu_percent >= CPU_PERCENT_THRESHOLD (STRONG — direct measurement)",
+        "cpu_overload=true (STRONG)"
+      ],
+      "possible_causes": [
+        "CPU-bound workload or runaway process on the target host",
+        "CPU stress test or fault injection active (e.g. /faults/cpu/start)",
+        "Unexpected load spike or resource contention"
+      ],
+      "evidence_requirements": [
+        "cpu_percent >= configured CPU_PERCENT_THRESHOLD (STRONG — measured by psutil)",
+        "cpu_overload=true from /metrics probe (STRONG)",
+        "OR fingerprint=probe:target-app:high_cpu"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:target-app:high_cpu",
+        "high_cpu true in metrics evidence",
+        "cpu_percent >= CPU_PERCENT_THRESHOLD",
+        "cpu_overload_flag=True in description"
+      ],
+      "diagnostic_guidance": "Confirm CPU utilization via GET /metrics. Use actual measured cpu_percent and the configured threshold — do not rely on log keywords alone. The recommended Phase 4/5 remediation is RESTART_HIGH_CPU_TARGET which requires human approval.",
+      "recovery_guidance": "Recovery actions belong to Phase 6 and require human approval. RESTART_HIGH_CPU_TARGET is the designated action type, risk_level=HIGH.",
+      "verification_guidance": "After recovery, confirm cpu_percent drops below threshold and cpu_overload=false.",
+      "guidance": "Confirm CPU utilization via GET /metrics. The recommended Phase 4/5 remediation is RESTART_HIGH_CPU_TARGET which requires human approval. Phase 6 execution is not performed during RCA.",
+      "deterministic_root_cause": "CPU utilization exceeded the configured threshold on the target application host.",
+      "deterministic_confidence": 0.86,
+      "deterministic_reason": "Metrics probe reported cpu_percent at or above CPU_PERCENT_THRESHOLD, or the cpu_overload flag was set. Sustained high CPU is attributed to the target application process or its host. Actual measured values must be included in the RCA output."
+    },
+    {
+      "id": "high_memory",
+      "title": "High memory on target application host",
+      "incident_types": ["HIGH_MEMORY"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:high_memory"],
+      "correlation_ids": ["performance:target-app:memory"],
+      "keywords": ["high_memory", "memory_percent"],
+      "symptoms": [
+        "Reported memory percent at or above the configured threshold"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:high_memory",
+        "memory_percent >= MEMORY_PERCENT_THRESHOLD"
+      ],
+      "possible_causes": [
+        "Memory leak or large working set",
+        "Host memory pressure"
+      ],
+      "evidence_requirements": [
+        "memory_percent >= configured MEMORY_PERCENT_THRESHOLD",
+        "OR fingerprint=probe:target-app:high_memory"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:target-app:high_memory",
+        "high_memory true in metrics evidence"
+      ],
+      "guidance": "Confirm memory remained above threshold across consecutive polls. After approval, restart target-app using the existing allowlisted action.",
+      "deterministic_root_cause": "Target application host memory usage exceeded the configured threshold.",
+      "deterministic_confidence": 0.82,
+      "deterministic_reason": "Metrics probe reported high_memory against the configured MEMORY_PERCENT_THRESHOLD."
+    },
+    {
+      "id": "high_disk",
+      "title": "High disk usage on target application host",
+      "incident_types": ["DISK_FULL"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:high_disk"],
+      "correlation_ids": ["performance:target-app:disk"],
+      "keywords": ["high_disk", "disk_percent"],
+      "symptoms": [
+        "Reported disk percent at or above the configured threshold"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:high_disk",
+        "disk_percent >= DISK_PERCENT_THRESHOLD"
+      ],
+      "possible_causes": [
+        "Log or data growth filling the volume",
+        "Insufficient disk capacity"
+      ],
+      "evidence_requirements": [
+        "disk_percent >= configured DISK_PERCENT_THRESHOLD",
+        "OR fingerprint=probe:target-app:high_disk"
+      ],
+      "evidence_indicators": [
+        "fingerprint probe:target-app:high_disk",
+        "high_disk true in metrics evidence"
+      ],
+      "guidance": "Inspect disk usage and preserve application data. After approval, CLEANUP_TARGET_TEMP removes regular files only from /tmp/incident-response in target-app.",
+      "deterministic_root_cause": "Target application host disk usage exceeded the configured threshold.",
+      "deterministic_confidence": 0.82,
+      "deterministic_reason": "Metrics probe reported high_disk against the configured DISK_PERCENT_THRESHOLD."
+    },
+    {
+      "id": "latency_degradation",
+      "title": "Tickets endpoint latency degradation",
+      "incident_types": ["LATENCY_DEGRADATION"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:high_latency"],
+      "correlation_ids": ["performance:target-app:latency"],
+      "keywords": ["latency_degradation", "p95", "latency", "tickets endpoint"],
+      "symptoms": [
+        "Tickets endpoint rolling-window p95 exceeds LATENCY_P95_THRESHOLD_MS",
+        "Health and readiness probes may remain successful"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:high_latency",
+        "tickets_p95_ms_5m > configured latency threshold"
+      ],
+      "possible_causes": [
+        "Slow database queries or dependency calls",
+        "Resource contention or a recent deployment"
+      ],
+      "evidence_requirements": [
+        "Measured p95 latency, threshold, sample count, and rolling window"
+      ],
+      "guidance": "Review traces, database query timing, dependency health, and recent deployments. Escalate to a human; evidence only, no automatic restart.",
+      "deterministic_root_cause": "Tickets endpoint p95 latency exceeded the configured limit.",
+      "deterministic_confidence": 0.9,
+      "deterministic_reason": "The rolling-window p95 measurement exceeded the configured threshold."
+    },
+    {
+      "id": "error_rate_spike",
+      "title": "Tickets endpoint 5xx error-rate spike",
+      "incident_types": ["ERROR_RATE_SPIKE"],
+      "services": ["target-app"],
+      "fingerprints": ["probe:target-app:high_error_rate"],
+      "correlation_ids": ["performance:target-app:error_rate"],
+      "keywords": ["error_rate_spike", "5xx", "error rate", "tickets endpoint"],
+      "symptoms": [
+        "The rolling-window 5xx ratio exceeds ERROR_RATE_THRESHOLD_PERCENT",
+        "At least ERROR_RATE_MIN_REQUESTS have been observed in the window"
+      ],
+      "detection_signals": [
+        "fingerprint: probe:target-app:high_error_rate",
+        "5xx count, total request count, ratio, threshold, and rolling window"
+      ],
+      "possible_causes": [
+        "Application regression or unhandled exception",
+        "A failing dependency or recent deployment"
+      ],
+      "evidence_requirements": [
+        "Minimum request count met and measured 5xx ratio above threshold"
+      ],
+      "guidance": "Correlate failing requests with logs, traces, dependencies, and recent deployments. Escalate to a human; evidence only, no automatic restart.",
+      "deterministic_root_cause": "Tickets endpoint 5xx rate exceeded the configured limit.",
+      "deterministic_confidence": 0.9,
+      "deterministic_reason": "The rolling-window 5xx ratio exceeded the configured threshold after the minimum sample count was met."
+    }
+  ]
+}

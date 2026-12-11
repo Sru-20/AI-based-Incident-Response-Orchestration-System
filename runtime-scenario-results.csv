@@ -1,0 +1,8 @@
+"Scenario","Detected","IncidentId","IncidentType","DetectionAudit","StatusAtDetection","CurrentStatus","Restored","ServiceHealthy","DetectionAndRestoreSeconds","Notes"
+"PostgreSQL outage","True","14","SERVICE_OUTAGE","DETECTED","CLASSIFIED","APPROVED","True","True","19.1","New database-unavailable probe event recorded; approver approval was recorded from the dashboard during the run."
+"Application/API outage","True","9","SERVICE_OUTAGE","SIGNAL_UPDATED","APPROVED","APPROVED","True","True","21.3","Health-failed probe signal correlated to the active outage; approver approval was recorded from the dashboard during the run."
+"High CPU","True","15","PERFORMANCE_DEGRADATION","DETECTED","RCA_COMPLETE","APPROVED","True","True","4.2","New high-CPU probe event detected; approver approval was recorded from the dashboard during the run."
+"High memory","True","6","HIGH_MEMORY","SIGNAL_UPDATED","APPROVED","APPROVED","True","True","10.2","Sustained high-memory probe signal correlated to the active incident; approver approval was recorded from the dashboard during the run."
+"Disk full","True","16","DISK_FULL","DETECTED","RCA_COMPLETE","RESOLVED","True","True","4.1","After dashboard approval, allowlisted CLEANUP_TARGET_TEMP ran; removed_files=0; VERIFIED_OK reported healthy_streak=3."
+"Latency degradation","True","11","LATENCY_DEGRADATION","SIGNAL_UPDATED","PLANNED","PLANNED","True","True","4.1","p95 latency signal detected; remains evidence-only with human escalation and no executable action."
+"5xx error-rate spike","True","12","ERROR_RATE_SPIKE","SIGNAL_UPDATED","PLANNED","PLANNED","True","True","12.3","5xx rate signal detected; remains evidence-only with human escalation and no executable action."

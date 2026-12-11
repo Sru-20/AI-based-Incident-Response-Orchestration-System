@@ -1,0 +1,151 @@
+# Control-plane Postgres (incident store) is intentionally separate from the
+# Postgres that the monitored application uses. Stopping the target database
+# must not take down the incident API.
+
+services:
+  postgres-control:
+    image: pgvector/pgvector:pg16
+    container_name: incident-control-postgres
+    environment:
+      POSTGRES_USER: ${CONTROL_DB_USER:-incident_admin}
+      POSTGRES_PASSWORD: ${CONTROL_DB_PASSWORD:?Set CONTROL_DB_PASSWORD in the project .env}
+      POSTGRES_DB: ${CONTROL_DB_NAME:-incident_db}
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_control_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  postgres-target:
+    image: postgres:16
+    container_name: incident-target-postgres
+    environment:
+      POSTGRES_USER: ${TARGET_DB_USER:-app_user}
+      POSTGRES_PASSWORD: ${TARGET_DB_PASSWORD:?Set TARGET_DB_PASSWORD in the project .env}
+      POSTGRES_DB: ${TARGET_DB_NAME:-app_db}
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres_target_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$${POSTGRES_USER}\" -d \"$${POSTGRES_DB}\""]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  target-app:
+    build:
+      context: ./target-app
+    container_name: incident-target-app
+    environment:
+      TARGET_DB_USER: ${TARGET_DB_USER:-app_user}
+      TARGET_DB_PASSWORD: ${TARGET_DB_PASSWORD:?Set TARGET_DB_PASSWORD in the project .env}
+      TARGET_DB_HOST: postgres-target
+      TARGET_DB_PORT: "5432"
+      TARGET_DB_NAME: ${TARGET_DB_NAME:-app_db}
+      LOG_FILE: /var/log/target-app/application.log
+      LAB_MODE: ${LAB_MODE:-true}
+      MEMORY_PERCENT_THRESHOLD: ${MEMORY_PERCENT_THRESHOLD:-90}
+      DISK_PERCENT_THRESHOLD: ${DISK_PERCENT_THRESHOLD:-90}
+      METRICS_WINDOW_SECONDS: ${METRICS_WINDOW_SECONDS:-300}
+      LAB_LATENCY_DELAY_SECONDS: ${LAB_LATENCY_DELAY_SECONDS:-0.75}
+    ports:
+      - "8080:8080"
+    volumes:
+      - target_app_logs:/var/log/target-app
+    depends_on:
+      postgres-target:
+        condition: service_healthy
+    restart: unless-stopped
+
+  control-api:
+    build:
+      context: ./backend
+    container_name: incident-control-api
+    environment:
+      CONTROL_DB_USER: ${CONTROL_DB_USER:-incident_admin}
+      CONTROL_DB_PASSWORD: ${CONTROL_DB_PASSWORD:?Set CONTROL_DB_PASSWORD in the project .env}
+      CONTROL_DB_HOST: postgres-control
+      CONTROL_DB_PORT: "5432"
+      CONTROL_DB_NAME: ${CONTROL_DB_NAME:-incident_db}
+      TARGET_APP_URL: http://target-app:8080
+      TARGET_DB_USER: ${TARGET_DB_USER:-app_user}
+      TARGET_DB_PASSWORD: ${TARGET_DB_PASSWORD:?Set TARGET_DB_PASSWORD in the project .env}
+      TARGET_DB_HOST: postgres-target
+      TARGET_DB_PORT: "5432"
+      TARGET_DB_NAME: ${TARGET_DB_NAME:-app_db}
+      TARGET_LOG_FILE: /var/log/target-app/application.log
+      JWT_SECRET_KEY: ${JWT_SECRET_KEY:?Set JWT_SECRET_KEY in the project .env}
+      JWT_ACCESS_TOKEN_MINUTES: ${JWT_ACCESS_TOKEN_MINUTES:-480}
+      AUTH_APPROVER_USERNAME: ${AUTH_APPROVER_USERNAME:?Set AUTH_APPROVER_USERNAME in the project .env}
+      AUTH_APPROVER_PASSWORD: ${AUTH_APPROVER_PASSWORD:?Set AUTH_APPROVER_PASSWORD in the project .env}
+      AUTH_VIEWER_USERNAME: ${AUTH_VIEWER_USERNAME:-}
+      AUTH_VIEWER_PASSWORD: ${AUTH_VIEWER_PASSWORD:-}
+      DASHBOARD_ORIGIN: ${DASHBOARD_ORIGIN:-http://localhost:5173}
+      MONITOR_POLL_SECONDS: "3"
+      AI_CLASSIFIER_ENABLED: "true"
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-1.5-flash}
+      GEMINI_EMBEDDING_MODEL: ${GEMINI_EMBEDDING_MODEL:-gemini-embedding-001}
+      RUNBOOK_EMBEDDING_DIMENSIONS: ${RUNBOOK_EMBEDDING_DIMENSIONS:-768}
+      RUNBOOK_MIN_SIMILARITY: ${RUNBOOK_MIN_SIMILARITY:-0.55}
+      RAG_ENABLED: ${RAG_ENABLED:-true}
+      AI_CLASSIFIER_TIMEOUT: ${AI_CLASSIFIER_TIMEOUT:-10.0}
+      RCA_ENABLED: ${RCA_ENABLED:-true}
+      RCA_TIMEOUT: ${RCA_TIMEOUT:-15.0}
+      # CPU threshold for High CPU incident detection (configurable)
+      CPU_PERCENT_THRESHOLD: ${CPU_PERCENT_THRESHOLD:-90}
+      MEMORY_PERCENT_THRESHOLD: ${MEMORY_PERCENT_THRESHOLD:-90}
+      DISK_PERCENT_THRESHOLD: ${DISK_PERCENT_THRESHOLD:-90}
+      MEMORY_CONSECUTIVE_POLLS: ${MEMORY_CONSECUTIVE_POLLS:-3}
+      METRICS_WINDOW_SECONDS: ${METRICS_WINDOW_SECONDS:-300}
+      LATENCY_P95_THRESHOLD_MS: ${LATENCY_P95_THRESHOLD_MS:-500}
+      ERROR_RATE_THRESHOLD_PERCENT: ${ERROR_RATE_THRESHOLD_PERCENT:-20}
+      ERROR_RATE_MIN_REQUESTS: ${ERROR_RATE_MIN_REQUESTS:-5}
+      LAB_MODE: ${LAB_MODE:-true}
+      # Phase 6–7: allowlisted recovery + probe verification (demo default on)
+      EXECUTOR_ENABLED: ${EXECUTOR_ENABLED:-true}
+      EXECUTOR_DRY_RUN: ${EXECUTOR_DRY_RUN:-false}
+      EXECUTOR_RESTART_COOLDOWN_SECONDS: ${EXECUTOR_RESTART_COOLDOWN_SECONDS:-600}
+      EXECUTOR_VERIFY_ATTEMPTS: ${EXECUTOR_VERIFY_ATTEMPTS:-10}
+      EXECUTOR_VERIFY_SECONDS: ${EXECUTOR_VERIFY_SECONDS:-2}
+      EXECUTOR_HEALTHY_CHECKS_REQUIRED: ${EXECUTOR_HEALTHY_CHECKS_REQUIRED:-3}
+      SLACK_WEBHOOK_URL: ${SLACK_WEBHOOK_URL:-}
+      TARGET_POSTGRES_CONTAINER: incident-target-postgres
+      TARGET_APP_CONTAINER: incident-target-app
+      # Lab fault-injection endpoints — enabled by default in Compose for demo
+      ALLOW_FAULT_INJECTION: ${ALLOW_FAULT_INJECTION:-true}
+    ports:
+      - "8000:8000"
+    volumes:
+      - target_app_logs:/var/log/target-app:ro
+      - /var/run/docker.sock:/var/run/docker.sock
+    depends_on:
+      postgres-control:
+        condition: service_healthy
+      target-app:
+        condition: service_started
+    restart: unless-stopped
+
+  frontend:
+    build:
+      context: ./frontend
+    container_name: incident-frontend
+    ports:
+      - "5173:80"
+    depends_on:
+      - control-api
+    restart: unless-stopped
+
+volumes:
+  postgres_control_data:
+  postgres_target_data:
+  target_app_logs:
+  # Legacy volume name from the original compose file (safe to keep unused).
+  postgres_data:

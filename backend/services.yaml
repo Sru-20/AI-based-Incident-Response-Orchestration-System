@@ -1,0 +1,9 @@
+services:
+  - id: target-app
+    environment: compose
+    health_url: ${TARGET_APP_URL}/health
+    readiness_url: ${TARGET_APP_URL}/ready
+    metrics_url: ${TARGET_APP_URL}/metrics
+    tickets_url: ${TARGET_APP_URL}/tickets
+    timeout_seconds: 3
+    restart_action: RESTART_TARGET_APP

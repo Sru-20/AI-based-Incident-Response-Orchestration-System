@@ -1,0 +1,35 @@
+# AI-Powered Incident Response Orchestration – Python dependencies
+# Generated from the active virtual environment.
+#
+# Install with:
+#   pip install -r requirements.txt
+#
+# Note: psycopg2-binary is used for simplicity (no C compiler needed).
+#       For production, replace with psycopg2 + compiled pg client libs.
+
+fastapi==0.141.1
+uvicorn==0.52.3
+sqlalchemy==2.0.52
+psycopg2-binary==2.9.12
+pydantic==2.13.4
+python-dotenv==1.0.1
+PyYAML>=6.0.2
+google-genai>=1.0.0
+httpx==0.28.1
+docker>=7.1.0
+pytest>=9.1.0
+pgvector>=0.4.1
+bcrypt>=4.1,<5
+PyJWT>=2.8,<3
+
+# Transitive deps (pinned for reproducibility)
+annotated-types==0.8.0
+anyio==4.14.2
+click==8.4.2
+colorama==0.4.6
+greenlet==3.5.5
+h11==0.16.0
+idna==3.18
+pydantic_core==2.46.4
+starlette==1.6.0
+typing_extensions==4.16.0
